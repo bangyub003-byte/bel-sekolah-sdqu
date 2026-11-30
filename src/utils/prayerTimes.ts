@@ -13,6 +13,9 @@ export interface GunungkidulPrayerSummary {
   countdownStr: string;
 }
 
+export const DZUHUR_REMINDER_SPEECH_TEXT =
+  "Perhatian kepada seluruh guru dan murid SD QUR'AN UNGGULAN, saat ini telah masuk waktu Sholat Dzuhur. Kepada petugas dipersilakan untuk segera mengumandangkan adzan.";
+
 /**
  * Deterministic astronomical prayer time calculation for Wonosari, Gunungkidul
  * (7°58' S, 110°36' E / -7.9667, 110.6025, WIB UTC+7) using Kemenag RI angles

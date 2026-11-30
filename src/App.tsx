@@ -72,6 +72,7 @@ import {
 } from './utils/offlineCache';
 import { getCustomMurottalTracks } from './utils/murottalStorage';
 import { getAudioBlobFromIDB, IDB_AUDIO_PREFIX } from './utils/audioBlobStore';
+import { getGunungkidulPrayerSummary, DZUHUR_REMINDER_SPEECH_TEXT } from './utils/prayerTimes';
 
 const LOCAL_STORAGE_KEY_SCHEDULES = 'sd_quran_schedules_v1';
 const LOCAL_STORAGE_KEY_SETTINGS = 'sd_quran_settings_v1';
@@ -167,6 +168,7 @@ export default function App() {
       enableTTS: true,
       repeatSpeechCount: 1,
       disabledDays: [0],
+      dzuhurReminderEnabled: true,
     };
   });
 
@@ -261,10 +263,13 @@ export default function App() {
 
   // Refs to guarantee scheduled bells NEVER fire twice in the same minute (even across duplicate schedules or multiple tabs)
   const firedMinutesRef = useRef<Set<string>>(new Set());
+  const firedPrayerKeysRef = useRef<Set<string>>(new Set());
+  const [activeDzuhurAlert, setActiveDzuhurAlert] = useState<{ time: string; triggeredAt: number } | null>(null);
   const schedulesRef = useRef<ScheduleItem[]>(schedules);
   const audioSettingsRef = useRef<AudioSettings>(audioSettings);
   const murottalConfigRef = useRef<MurottalConfig>(murottalConfig);
   const triggerAutomaticBellRef = useRef<(item: ScheduleItem, dayNum: DayOfWeek) => Promise<void>>(async () => {});
+  const triggerDzuhurReminderRef = useRef<(dzuhurTime: string, dayNum: DayOfWeek) => Promise<void>>(async () => {});
   const handlePlayMurottalTrackRef = useRef<(track: MurottalTrack, options?: MurottalPlaybackOptions) => void>(() => {});
   const fadeOutAndStopMurottalRef = useRef<(durationMs?: number) => Promise<void>>(async () => {});
 
@@ -1102,6 +1107,36 @@ export default function App() {
             }
           }
         }
+
+        // 3. Check Automatic Dzuhur Prayer Entry Notification (Kemenag Gunungkidul)
+        if (currentSettings.dzuhurReminderEnabled !== false) {
+          const dzuhurEntry = getGunungkidulPrayerSummary(now).entries.find((e) => e.id === 'dzuhur');
+          if (dzuhurEntry && currentHHMM === dzuhurEntry.time) {
+            const dzuhurKey = `${dateKey}-${dzuhurEntry.time}-dzuhur`;
+            if (!firedPrayerKeysRef.current.has(dzuhurKey)) {
+              firedPrayerKeysRef.current.add(dzuhurKey);
+              if (firedPrayerKeysRef.current.size > 30) {
+                firedPrayerKeysRef.current.clear();
+                firedPrayerKeysRef.current.add(dzuhurKey);
+              }
+
+              let lockedDzuhurByOtherTab = false;
+              try {
+                const LOCAL_AUTO_DZUHUR_LOCK_KEY = 'sd_quran_auto_dzuhur_lock_v1';
+                const prevDzuhurLock = localStorage.getItem(LOCAL_AUTO_DZUHUR_LOCK_KEY);
+                if (prevDzuhurLock === dzuhurKey) {
+                  lockedDzuhurByOtherTab = true;
+                } else {
+                  localStorage.setItem(LOCAL_AUTO_DZUHUR_LOCK_KEY, dzuhurKey);
+                }
+              } catch {}
+
+              if (!lockedDzuhurByOtherTab) {
+                triggerDzuhurReminderRef.current(dzuhurEntry.time, dayNum);
+              }
+            }
+          }
+        }
       }
     }, 1000);
 
@@ -1547,8 +1582,99 @@ export default function App() {
     }
   };
 
+  const triggerDzuhurReminder = async (
+    dzuhurTime: string,
+    dayNum: DayOfWeek,
+    isManualTest = false
+  ) => {
+    if (!isManualTest && evaluateDateHolidayStatus(getSynchronizedDate(), audioSettingsRef.current).isOff) {
+      return;
+    }
+
+    // Wait gracefully if a regular scheduled bell just started at the exact same minute
+    if (!isManualTest && getBellPlaybackState().isPlaying) {
+      const waitDeadline = Date.now() + 45000;
+      while (getBellPlaybackState().isPlaying && Date.now() < waitDeadline) {
+        await new Promise((res) => setTimeout(res, 500));
+      }
+      await new Promise((res) => setTimeout(res, 800));
+      if (evaluateDateHolidayStatus(getSynchronizedDate(), audioSettingsRef.current).isOff) {
+        return;
+      }
+    }
+
+    if (murottalConfigRef.current.autoStopOnBell !== false) {
+      if (isFadingMurottalRef.current) {
+        await new Promise((res) => setTimeout(res, 900));
+      }
+      if (murottalAudioRef.current && !murottalAudioRef.current.paused) {
+        await fadeOutAndStopMurottal(1800);
+      }
+    }
+
+    const alertToken = Date.now();
+    setActiveDzuhurAlert({ time: dzuhurTime, triggeredAt: alertToken });
+    setTimeout(() => {
+      setActiveDzuhurAlert((curr) => (curr && curr.triggeredAt === alertToken ? null : curr));
+    }, 90000);
+
+    const newLog: BellLog = {
+      id: `log-dzuhur-${Date.now()}`,
+      timestamp: Date.now(),
+      timeStr: dzuhurTime,
+      dayName: getIndonesianDayName(dayNum),
+      scheduleLabel: `Masuk Waktu Sholat Dzuhur (${dzuhurTime} WIB)`,
+      triggerType: isManualTest ? 'test' : 'auto',
+      status: 'success',
+      details: DZUHUR_REMINDER_SPEECH_TEXT,
+    };
+    setBellLogs((prev) => [newLog, ...prev.slice(0, 99)]);
+
+    try {
+      await playBellSequence(
+        'islamic_duo',
+        DZUHUR_REMINDER_SPEECH_TEXT,
+        audioSettingsRef.current,
+        1.0,
+        undefined,
+        'tts',
+        undefined,
+        undefined,
+        false,
+        'none',
+        undefined,
+        'id',
+        'auto_translate',
+        undefined,
+        {
+          label: `Masuk Waktu Dzuhur (${dzuhurTime} WIB)`,
+          skipTimeAnnouncement: true,
+          skipPostBellTracks: true,
+        }
+      );
+    } catch (err) {
+      console.error('Error firing Dzuhur reminder:', err);
+    }
+  };
+
   triggerAutomaticBellRef.current = triggerAutomaticBell;
+  triggerDzuhurReminderRef.current = (dzuhurTime, dayNum) =>
+    triggerDzuhurReminder(dzuhurTime, dayNum, false);
   handlePlayMurottalTrackRef.current = handlePlayMurottalTrack;
+
+  const handleToggleDzuhurReminder = () => {
+    setAudioSettings((prev) => ({
+      ...prev,
+      dzuhurReminderEnabled: prev.dzuhurReminderEnabled === false ? true : false,
+    }));
+  };
+
+  const handleTestDzuhurReminder = () => {
+    const now = getSynchronizedDate();
+    const dzuhurEntry = getGunungkidulPrayerSummary(now).entries.find((e) => e.id === 'dzuhur');
+    const dzuhurTime = dzuhurEntry?.time || format24HourTime(now, false);
+    void triggerDzuhurReminder(dzuhurTime, todayDayNum, true);
+  };
 
   // Global Day Mute/Off Toggle (supports all days Senin - Minggu for Bells, Murottal, & Post-Bell Tracks)
   const disabledDays = audioSettings.disabledDays ?? [0];
@@ -1576,6 +1702,7 @@ export default function App() {
     const status = evaluateDateHolidayStatus(getSynchronizedDate(), audioSettings);
     if (status.isOff) {
       stopAllBellAudio();
+      setActiveDzuhurAlert(null);
       if (murottalAudioRef.current && !murottalAudioRef.current.paused) {
         handleStopMurottal();
       }
@@ -2042,6 +2169,11 @@ export default function App() {
             onTogglePauseBell={togglePauseBellPlayback}
             onStopBell={stopAllBellAudio}
             totalTodayBells={todayActiveSchedules.length}
+            dzuhurReminderEnabled={audioSettings.dzuhurReminderEnabled !== false}
+            onToggleDzuhurReminder={handleToggleDzuhurReminder}
+            onTestDzuhurReminder={handleTestDzuhurReminder}
+            activeDzuhurAlert={activeDzuhurAlert}
+            onDismissDzuhurAlert={() => setActiveDzuhurAlert(null)}
             scheduleListNode={
               <ScheduleList
                 schedules={activeModeSchedules}

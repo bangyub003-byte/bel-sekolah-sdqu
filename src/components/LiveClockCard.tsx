@@ -18,6 +18,7 @@ import {
   Plus,
   Trash2,
   Power,
+  Volume2,
 } from 'lucide-react';
 import { DayOfWeek, TimeSyncInfo, ScheduleItem, HolidayPeriod } from '../types';
 import { getIndonesianDayName } from '../utils/timeSync';
@@ -57,6 +58,11 @@ interface LiveClockCardProps {
   onTogglePauseBell?: () => void;
   onStopBell?: () => void;
   totalTodayBells?: number;
+  dzuhurReminderEnabled?: boolean;
+  onToggleDzuhurReminder?: () => void;
+  onTestDzuhurReminder?: () => void;
+  activeDzuhurAlert?: { time: string; triggeredAt: number } | null;
+  onDismissDzuhurAlert?: () => void;
   scheduleListNode?: React.ReactNode;
 }
 
@@ -87,6 +93,11 @@ export const LiveClockCard: React.FC<LiveClockCardProps> = ({
   onTogglePauseBell,
   onStopBell,
   totalTodayBells = 0,
+  dzuhurReminderEnabled = true,
+  onToggleDzuhurReminder,
+  onTestDzuhurReminder,
+  activeDzuhurAlert,
+  onDismissDzuhurAlert,
   scheduleListNode,
 }) => {
   const isOnline = useOnlineStatus();
@@ -545,13 +556,69 @@ export const LiveClockCard: React.FC<LiveClockCardProps> = ({
             </h3>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200/80 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold tabular-nums whitespace-nowrap">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>
-              Menuju {prayerSummary.nextLabel}: {prayerSummary.countdownStr}
-            </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {onToggleDzuhurReminder && (
+              <div className="inline-flex items-center rounded-full border border-slate-200/90 bg-slate-50/80 p-0.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={onToggleDzuhurReminder}
+                  title={
+                    dzuhurReminderEnabled
+                      ? 'Pengumuman otomatis saat masuk waktu Adzan Dzuhur sedang AKTIF. Klik untuk mematikan.'
+                      : 'Pengumuman otomatis masuk waktu Dzuhur sedang OFF. Klik untuk mengaktifkan.'
+                  }
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                    dzuhurReminderEnabled
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  <Bell className="w-3 h-3" />
+                  <span>Adzan Dzuhur: {dzuhurReminderEnabled ? 'ON' : 'OFF'}</span>
+                </button>
+                {onTestDzuhurReminder && (
+                  <button
+                    type="button"
+                    onClick={onTestDzuhurReminder}
+                    title="Tes Pengumuman Masuk Waktu Sholat Dzuhur"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-emerald-700 hover:bg-emerald-100/70 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    <span>Tes</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200/80 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold tabular-nums whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>
+                Menuju {prayerSummary.nextLabel}: {prayerSummary.countdownStr}
+              </span>
+            </div>
           </div>
         </div>
+
+        {activeDzuhurAlert && (
+          <div className="flex items-center justify-between gap-2 bg-emerald-600 text-white rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <Bell className="w-4 h-4 shrink-0 animate-bounce" />
+              <span className="truncate">
+                Sudah Masuk Waktu Sholat Dzuhur ({activeDzuhurAlert.time} WIB) — Silakan segera kumandangkan Adzan.
+              </span>
+            </div>
+            {onDismissDzuhurAlert && (
+              <button
+                type="button"
+                onClick={onDismissDzuhurAlert}
+                className="p-0.5 rounded-md hover:bg-emerald-700/80 transition-colors cursor-pointer shrink-0"
+                title="Tutup pemberitahuan"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
           {prayerSummary.entries.map((entry) => (

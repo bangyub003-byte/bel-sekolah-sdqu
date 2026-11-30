@@ -141,6 +141,7 @@ export interface AudioSettings {
   fridayEarlyDismissalTime?: string; // Jam pulang awal hari Jumat saat ekstra libur (default '12:30')
   asasModeEnabled?: boolean; // true = Mode Jadwal Khusus ASAS (Asesmen Akhir Semester)
   asasSchedules?: ScheduleItem[]; // Daftar jadwal bel khusus ASAS (dapat diedit seperti jadwal biasa)
+  dzuhurReminderEnabled?: boolean; // Otomatis umumkan saat masuk waktu Sholat Dzuhur agar adzan segera dikumandangkan (default: true)
 }
 
 export interface TimeSyncInfo {

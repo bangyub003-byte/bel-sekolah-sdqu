@@ -8,6 +8,7 @@ import {
   formatSpokenTime,
   resolveTimeAnnouncementConfig,
 } from './timeSpeech';
+import { DZUHUR_REMINDER_SPEECH_TEXT } from './prayerTimes';
 
 export const OFFLINE_AUDIO_CACHE_NAME = 'sd-quran-offline-audio-v1';
 const TRANSLATE_CACHE_STORAGE_KEY = 'sd_quran_ai_translate_cache_v1';
@@ -913,6 +914,22 @@ export function collectScheduleTtsTargets(
         resolvedText,
         needsTranslation,
         cacheKeyUrl,
+      });
+    }
+  }
+
+  // Include automatic Dzuhur Adzan entry reminder audio so it works 100% offline all year
+  if (audioSettings.dzuhurReminderEnabled !== false) {
+    const dzuhurCacheKeyUrl = buildTtsCacheKeyUrl('Fenrir', 'id', DZUHUR_REMINDER_SPEECH_TEXT);
+    if (!dedupeMap.has(dzuhurCacheKeyUrl)) {
+      dedupeMap.set(dzuhurCacheKeyUrl, {
+        label: 'Pemberitahuan Masuk Waktu Dzuhur (Adzan)',
+        voiceName: 'Fenrir',
+        language: 'id',
+        sourceText: DZUHUR_REMINDER_SPEECH_TEXT,
+        resolvedText: DZUHUR_REMINDER_SPEECH_TEXT,
+        needsTranslation: false,
+        cacheKeyUrl: dzuhurCacheKeyUrl,
       });
     }
   }
