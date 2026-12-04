@@ -26,10 +26,44 @@
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var WATCHDOG_KEY = 'sd_quran_boot_watchdog_reloaded_v1';
+        window.__BELL_APP_RENDERED__ = false;
+
+        window.setTimeout(function () {
+          try {
+            var isRendered =
+              window.__BELL_APP_RENDERED__ === true ||
+              Boolean(document.querySelector('[data-main-app-rendered="true"]'));
+            if (isRendered) {
+              return;
+            }
+            if (window.sessionStorage && window.sessionStorage.getItem(WATCHDOG_KEY) === '1') {
+              return;
+            }
+            if (window.sessionStorage) {
+              window.sessionStorage.setItem(WATCHDOG_KEY, '1');
+            }
+            window.location.reload();
+          } catch (_err) {
+            // Ignore storage restrictions cleanly
+          }
+        }, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

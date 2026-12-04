@@ -18,6 +18,9 @@ export class ErrorBoundary extends React.Component<Props, State> {
   };
 
   public static getDerivedStateFromError(error: Error): State {
+    if (typeof window !== 'undefined') {
+      (window as unknown as { __BELL_APP_RENDERED__?: boolean }).__BELL_APP_RENDERED__ = false;
+    }
     return {
       hasError: true,
       errorMessage: error?.message || 'Terjadi kesalahan sistem.',

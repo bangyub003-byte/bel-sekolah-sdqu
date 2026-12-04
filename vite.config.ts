@@ -57,6 +57,10 @@ export default defineConfig(({ command }) => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/assets/aistudio/**'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          ignoreURLParametersMatching: [/.*/],
           // Only bind navigateFallback in production build; in dev mode Vite must serve index.html dynamically with @react-refresh preamble
           ...(isBuild
             ? {
@@ -71,6 +75,50 @@ export default defineConfig(({ command }) => {
               urlPattern: /^\/api\/.*/i,
               handler: 'NetworkOnly',
             },
+            ...(isBuild
+              ? [
+                  {
+                    urlPattern: ({ request, url }: { request: Request; url: URL }) =>
+                      !url.pathname.startsWith('/api/') &&
+                      (request.mode === 'navigate' ||
+                        url.pathname === '/' ||
+                        url.pathname === '/index.html'),
+                    handler: 'StaleWhileRevalidate' as const,
+                    options: {
+                      cacheName: 'app-shell-html-cache',
+                      expiration: {
+                        maxEntries: 5,
+                        maxAgeSeconds: 60 * 60 * 24 * 30,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                      precacheFallback: {
+                        fallbackURL: 'index.html',
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: ({ request, url }: { request: Request; url: URL }) =>
+                      url.origin === self.location.origin &&
+                      !url.pathname.startsWith('/api/') &&
+                      (request.destination === 'script' ||
+                        request.destination === 'style' ||
+                        request.destination === 'worker'),
+                    handler: 'StaleWhileRevalidate' as const,
+                    options: {
+                      cacheName: 'app-static-assets-cache',
+                      expiration: {
+                        maxEntries: 60,
+                        maxAgeSeconds: 60 * 60 * 24 * 30,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                ]
+              : []),
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

@@ -220,6 +220,19 @@ export default function App() {
     return subscribeBellPlaybackState(setBellPlayback);
   }, []);
 
+  // Signal to background auto-recovery watchdog that main UI rendered cleanly
+  useEffect(() => {
+    (window as unknown as { __BELL_APP_RENDERED__?: boolean }).__BELL_APP_RENDERED__ = true;
+    const clearGuardTimer = window.setTimeout(() => {
+      try {
+        window.sessionStorage?.removeItem('sd_quran_boot_watchdog_reloaded_v1');
+      } catch {}
+    }, 3000);
+    return () => {
+      window.clearTimeout(clearGuardTimer);
+    };
+  }, []);
+
   const murottalAudioRef = useRef<HTMLAudioElement | null>(null);
   const persistentMurottalAudioRef = useRef<HTMLAudioElement | null>(null);
   const isMurottalStartingRef = useRef<boolean>(false);
@@ -2108,7 +2121,10 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] text-slate-800 antialiased font-sans pb-6 selection:bg-blue-600 selection:text-white">
+    <div
+      data-main-app-rendered="true"
+      className="min-h-screen bg-[#F4F7FB] text-slate-800 antialiased font-sans pb-6 selection:bg-blue-600 selection:text-white"
+    >
       {/* Top Navbar */}
       <Navbar
         activeTab={activeTab}
